@@ -27,6 +27,22 @@ namespace MudBlazor
         // A custom IPopoverService has no scope id, so the attribute is omitted and the scripts fall back to the container class.
         internal string? ProviderId => (PopoverService as global::MudBlazor.PopoverService)?.ProviderId;
 
+        // Each popover in a MudPopoverRender, which skips a closed popover whose element did not change. That component is internal and
+        // the markup can only use public components as elements, so this builds the loop the markup had. All popovers stay siblings in
+        // one sequence, so @key keeps matching a popover to its own component when another one is added or removed.
+        private RenderFragment RenderPopovers() => builder =>
+        {
+            foreach (var handler in PopoverService.ActivePopovers)
+            {
+                builder.OpenComponent<MudPopoverRender>(0);
+                builder.SetKey(handler.Id);
+                builder.AddComponentParameter(1, nameof(MudPopoverRender.Holder), handler);
+                builder.AddComponentParameter(2, nameof(MudPopoverRender.ChildContent), RenderPopoverElement(handler));
+                builder.AddComponentReferenceCapture(3, component => handler.ElementReference = (MudRender)component);
+                builder.CloseComponent();
+            }
+        };
+
         /// <summary>
         /// Controls whether this provider is enabled.
         /// </summary>

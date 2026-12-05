@@ -1,0 +1,27 @@
+﻿<MudPopoverProvider />
+@for (var i = 0; i < Count; i++)
+{
+    var index = i;
+    <MudPopover Open="@(index == OpenIndex)" Class="@(index == 0 ? FirstClass : null)" data-version="@(index == 1 ? Version : 0)">
+        <p class="popover-content">Popover @index, version @Version</p>
+    </MudPopover>
+}
+
+@code {
+    public static string __description__ = "Closed popovers whose element did not change should not render again when their owner renders.";
+
+    [Parameter]
+    public int Count { get; set; } = 3;
+
+    /// <summary>Shown in the content of every popover; the second popover also has it as an attribute.</summary>
+    [Parameter]
+    public int Version { get; set; }
+
+    /// <summary>The popover that is open, or -1 for none.</summary>
+    [Parameter]
+    public int OpenIndex { get; set; } = -1;
+
+    /// <summary>An extra class on the first popover.</summary>
+    [Parameter]
+    public string? FirstClass { get; set; }
+}

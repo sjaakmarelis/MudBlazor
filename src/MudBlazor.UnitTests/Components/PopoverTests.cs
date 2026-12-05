@@ -165,6 +165,80 @@ namespace MudBlazor.UnitTests.Components
             provider.FirstElementChild.Children.Should().BeEmpty();
         }
 
+        /// <summary>
+        /// A closed popover only renders its element, so the provider skips it when the owner renders without changing that element.
+        /// A change to its attributes or class, opening it, and the content of an open popover still render as before.
+        /// </summary>
+        [Test]
+        public void ClosedPopover_DoesNotRenderAgain_WhenItsElementDidNotChange()
+        {
+            var comp = Context.Render<PopoverClosedRenderTest>();
+            var renders = comp.FindComponents<MudPopoverRender>();
+            renders.Should().HaveCount(3);
+            int[] Counts() => renders.Select(render => render.RenderCount).ToArray();
+
+            // The owner renders: only the second popover has the version as an attribute
+            var before = Counts();
+            comp.Render(parameters => parameters.Add(p => p.Version, 1));
+            Counts()[0].Should().Be(before[0]);
+            Counts()[1].Should().BeGreaterThan(before[1]);
+            Counts()[2].Should().Be(before[2]);
+            comp.FindAll(".mud-popover-provider > div[data-version='1']").Should().ContainSingle();
+            comp.FindAll(".popover-content").Should().BeEmpty();
+
+            // A class on the first popover
+            before = Counts();
+            comp.Render(parameters => parameters.Add(p => p.FirstClass, "first-popover"));
+            Counts()[0].Should().BeGreaterThan(before[0]);
+            Counts().Skip(1).Should().Equal(before.Skip(1));
+            comp.FindAll(".mud-popover-provider > div.first-popover").Should().ContainSingle();
+
+            // Opening the third popover shows its content, and the content of an open popover follows the owner
+            comp.Render(parameters => parameters.Add(p => p.OpenIndex, 2));
+            comp.Find(".popover-content").TextContent.Should().Be("Popover 2, version 1");
+            comp.Render(parameters => parameters.Add(p => p.Version, 2));
+            comp.Find(".popover-content").TextContent.Should().Be("Popover 2, version 2");
+
+            // Closing it removes the content again
+            comp.Render(parameters => parameters.Add(p => p.OpenIndex, -1));
+            comp.FindAll(".popover-content").Should().BeEmpty();
+            comp.FindAll(".mud-popover-provider > div.mud-popover-open").Should().BeEmpty();
+        }
+
+        /// <summary>
+        /// A popover that is created or removed renders the whole provider; the closed popovers that did not change are skipped, and each
+        /// popover keeps its own container.
+        /// </summary>
+        [Test]
+        public void ClosedPopovers_DoNotRenderAgain_WhenAnotherPopoverIsCreatedOrRemoved()
+        {
+            var comp = Context.Render<PopoverClosedRenderTest>();
+            var before = comp.FindComponents<MudPopoverRender>().ToDictionary(render => render.Instance, render => render.RenderCount);
+
+            comp.Render(parameters => parameters.Add(p => p.Count, 4));
+
+            var renders = comp.FindComponents<MudPopoverRender>();
+            renders.Should().HaveCount(4);
+            renders.Count(render => before.ContainsKey(render.Instance)).Should().Be(3);
+            foreach (var render in renders.Where(render => before.ContainsKey(render.Instance)))
+            {
+                render.RenderCount.Should().Be(before[render.Instance]);
+            }
+            comp.FindAll(".mud-popover-provider > div[id^='popovercontent-']").Should().HaveCount(4);
+
+            before = renders.ToDictionary(render => render.Instance, render => render.RenderCount);
+            comp.Render(parameters => parameters.Add(p => p.Count, 2));
+
+            renders = comp.FindComponents<MudPopoverRender>();
+            renders.Should().HaveCount(2);
+            foreach (var render in renders)
+            {
+                before.Should().ContainKey(render.Instance);
+                render.RenderCount.Should().Be(before[render.Instance]);
+            }
+            comp.FindAll(".mud-popover-provider > div[id^='popovercontent-']").Should().HaveCount(2);
+        }
+
         [Test]
         public void MudPopover_Property_MaxHeight()
         {
