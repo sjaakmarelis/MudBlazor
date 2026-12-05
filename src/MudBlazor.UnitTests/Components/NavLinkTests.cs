@@ -204,5 +204,63 @@ namespace MudBlazor.UnitTests.Components
 
             AlertText().InnerHtml.Should().Be("Oh my! We caught an error and handled it!");
         }
+
+        /// <summary>
+        /// A group cascades a new NavigationContext with each of its renders. A link renders only when what it shows changed: not when the group
+        /// renders for something else (its title), but still when the group collapses or is disabled (the link's tabindex).
+        /// </summary>
+        [Test]
+        public void NavLink_InAGroup_RendersOnlyWhenWhatItShowsChanged()
+        {
+            var comp = Context.Render<MudNavGroup>(parameters => parameters
+                .Add(x => x.Title, "Group")
+                .Add(x => x.Expanded, true)
+                .AddChildContent<RenderCountingNavLink>(link => link.Add(x => x.Href, "/a").AddChildContent("A")));
+            var link = comp.FindComponent<RenderCountingNavLink>();
+            link.Find("a").GetAttribute("tabindex").Should().Be("0");
+            var renders = link.Instance.Renders;
+
+            comp.Render(parameters => parameters.Add(x => x.Title, "Other title"));
+
+            comp.Markup.Should().Contain("Other title");
+            link.Instance.Renders.Should().Be(renders, "the group rendered, but nothing the link shows changed");
+
+            comp.Render(parameters => parameters.Add(x => x.Expanded, false));
+            link.Find("a").GetAttribute("tabindex").Should().Be("-1");
+
+            comp.Render(parameters => parameters.Add(x => x.Expanded, true).Add(x => x.Disabled, true));
+            link.Find("a").GetAttribute("tabindex").Should().Be("-1");
+
+            comp.Render(parameters => parameters.Add(x => x.Disabled, false));
+            link.Find("a").GetAttribute("tabindex").Should().Be("0");
+        }
+
+        /// <summary>A link renders when its own parameters change, also its content.</summary>
+        [Test]
+        public void NavLink_ItsOwnParameterChanges_AreShown()
+        {
+            var comp = Context.Render<MudNavLink>(parameters => parameters.Add(x => x.Href, "/a").AddChildContent("A"));
+
+            comp.Render(parameters => parameters.Add(x => x.Href, "/b").AddChildContent("B"));
+            comp.Find("a").GetAttribute("href").Should().Be("/b");
+            comp.Find(".mud-nav-link-text").TextContent.Trim().Should().Be("B");
+
+            comp.Render(parameters => parameters.Add(x => x.Disabled, true));
+            comp.Find("a").HasAttribute("href").Should().BeFalse();
+
+            comp.Render(parameters => parameters.Add(x => x.Icon, Icons.Material.Filled.Home));
+            comp.FindAll(".mud-nav-link-icon").Should().HaveCount(1);
+        }
+
+        private sealed class RenderCountingNavLink : MudNavLink
+        {
+            public int Renders { get; private set; }
+
+            protected override void OnAfterRender(bool firstRender)
+            {
+                Renders++;
+                base.OnAfterRender(firstRender);
+            }
+        }
     }
 }

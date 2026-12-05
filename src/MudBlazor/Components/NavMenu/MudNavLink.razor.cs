@@ -72,6 +72,30 @@ namespace MudBlazor
 
         protected int TabIndex => Disabled || NavigationContext is { Disabled: true } or { Expanded: false } ? -1 : 0;
 
+        // What the last render showed. A MudNavGroup cascades a NavigationContext, which Blazor always reports as changed because a record is
+        // not a known immutable type, so every link in a group rendered with each render of the group even when nothing it shows changed.
+        private RenderedState _renderedState;
+
+        private RenderedState CurrentState => new(Class, Style, UserAttributes, Disabled, Ripple, Icon, IconColor, Match, ActiveClass, Href, Target, Rel,
+#if NET11_0_OR_GREATER
+            RelativeToCurrentUri,
+#else
+            false,
+#endif
+            ChildContent, OnClick.HasDelegate, TabIndex);
+
+        private readonly record struct RenderedState(string? Class, string? Style, Dictionary<string, object?> UserAttributes, bool Disabled, bool Ripple,
+            string? Icon, Color IconColor, NavLinkMatch Match, string ActiveClass, string? Href, string? Target, string? Rel, bool RelativeToCurrentUri,
+            RenderFragment? ChildContent, bool HasOnClick, int TabIndex);
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Renders only when something the link shows changed. The click handlers read <see cref="Href"/>, <see cref="ForceLoad"/> and
+        /// <see cref="OnClick"/> when the link is clicked, so they need no render. <see cref="ChildContent"/> is compared as a delegate: content
+        /// that captures values is a new delegate on each render of the parent and still renders.
+        /// </remarks>
+        protected override bool ShouldRender() => _renderedState != CurrentState;
+
         [Inject]
         private NavigationManager UriHelper { get; set; } = null!;
 

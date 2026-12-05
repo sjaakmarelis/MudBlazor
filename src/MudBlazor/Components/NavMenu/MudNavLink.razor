@@ -2,6 +2,9 @@
 @inherits MudComponentBase
 @using Microsoft.AspNetCore.Components.Routing
 
+@{
+    _renderedState = CurrentState;
+}
 <div class="@Classname" disabled="@Disabled" style="@Style">
     @{
         if (!OnClick.HasDelegate)
