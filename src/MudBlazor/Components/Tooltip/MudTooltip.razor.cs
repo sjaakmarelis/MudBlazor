@@ -21,6 +21,14 @@ namespace MudBlazor
         private Origin _anchorOrigin;
         private Origin _transformOrigin;
 
+        // The popover registers with the MudPopoverProvider, which renders every registered popover whenever one is created or removed,
+        // and connects it in the browser. A tooltip that is never shown does not need one, so it is created the first time the tooltip
+        // becomes visible and kept afterwards.
+        private bool _popoverCreated;
+
+        // Created after the tooltip's first render: the popover element is inserted already open, so the CSS marks it to still fade in.
+        private bool _popoverDeferred;
+
         public MudTooltip()
         {
             using var registerScope = CreateRegisterScope();
@@ -42,6 +50,7 @@ namespace MudBlazor
             .AddClass("mud-tooltip-default", Color == Color.Default)
             .AddClass($"mud-tooltip-{ConvertPlacement().ToStringFast(true)}")
             .AddClass("mud-tooltip-arrow", Arrow)
+            .AddClass("mud-tooltip-deferred", _popoverDeferred)
             .AddClass($"mud-border-{Color.ToStringFast(true)}", Arrow && Color != Color.Default)
             .AddClass($"mud-theme-{Color.ToStringFast(true)}", Color != Color.Default)
             .AddClass(Class)
@@ -242,6 +251,24 @@ namespace MudBlazor
             base.OnParametersSet();
 
             ConvertPlacement();
+        }
+
+        // Every way of showing the tooltip (pointer, focus, click, Visible from the parent) ends in a render with _visibleState set, so
+        // the popover is created here and not in each handler.
+        private bool ShouldRenderPopover()
+        {
+            if (!ShowToolTip())
+            {
+                return false;
+            }
+
+            if (!_popoverCreated && _visibleState.Value)
+            {
+                _popoverCreated = true;
+                _popoverDeferred = HasRendered;
+            }
+
+            return _popoverCreated;
         }
 
         internal Task HandlePointerEnterAsync() => ShowOnHover ? _visibleState.SetValueAsync(true) : Task.CompletedTask;

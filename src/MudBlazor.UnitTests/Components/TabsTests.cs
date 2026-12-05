@@ -1990,8 +1990,11 @@ namespace MudBlazor.UnitTests.Components
             var comp = Context.Render<TabWrapperContentTest>(t => t.Add(x => x.EnableDragAndDrop, enableDrag));
             var wrapperDiv = comp.Find(".wrapper-class-content");
             wrapperDiv.Should().NotBeNull();
-            var tooltipDiv = comp.Find(".mud-tabs-tabbar-content .mud-tooltip-root .mud-popover-cascading-value");
-            tooltipDiv.Should().NotBeNull();
+            // The tooltip creates its popover the first time it opens
+            comp.FindComponents<MudTooltip>().Should().ContainSingle().Which.Instance.Text.Should().Be("Second Tooltip");
+            comp.FindAll(".mud-tabs-tabbar-content .mud-tooltip-root .mud-popover-cascading-value").Should().BeEmpty();
+            comp.FindComponent<MudTooltip>().Find(".mud-tooltip-root").PointerEnter();
+            comp.Find(".mud-tabs-tabbar-content .mud-tooltip-root .mud-popover-cascading-value").Should().NotBeNull();
         }
 
         /// <summary>

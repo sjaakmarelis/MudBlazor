@@ -106,13 +106,13 @@ namespace MudBlazor.UnitTests.Components
                 actual.Should().BeEquivalentTo(expected);
 
                 var parent = (IHtmlElement)item.Parent;
-                parent.Children.Should().HaveCount(2, because: "the button and the empty popover hint since it's not active");
+                parent.Children.Should().HaveCount(1, because: "the tooltip creates its popover the first time it opens");
 
                 await item.ParentElement.PointerEnterAsync();
 
-                var popoverId = parent.Children[1].Id.Substring(8);
-
-                var toolTip = comp.Find($"#popovercontent-{popoverId}");
+                // The tabs render again, so the elements are found anew: the hovered tooltip now has its popover hint, and its popover is open
+                comp.FindAll(".mud-tooltip-root > .mud-popover-cascading-value").Should().NotBeEmpty();
+                var toolTip = comp.Find(".mud-tooltip.mud-popover-open");
 
                 toolTip.ClassList.Should().Contain(["mud-tooltip"]);
                 toolTip.TextContent.Should().Be("close here");
@@ -134,13 +134,13 @@ namespace MudBlazor.UnitTests.Components
                 actual.Should().BeEquivalentTo(expected);
 
                 var parent = (IHtmlElement)item.Parent;
-                parent.Children.Should().HaveCount(2, because: "the button and the empty popover hint"); ;
+                parent.Children.Should().HaveCount(1, because: "the tooltip creates its popover the first time it opens");
 
                 await item.ParentElement.PointerEnterAsync();
 
-                var popoverId = parent.Children[1].Id.Substring(8);
-
-                var toolTip = comp.Find($"#popovercontent-{popoverId}");
+                // The tabs render again, so the elements are found anew: the hovered tooltip now has its popover hint, and its popover is open
+                comp.FindAll(".mud-tooltip-root > .mud-popover-cascading-value").Should().NotBeEmpty();
+                var toolTip = comp.Find(".mud-tooltip.mud-popover-open");
 
                 toolTip.ClassList.Should().Contain(["mud-tooltip"]);
                 toolTip.TextContent.Should().Be("add here");

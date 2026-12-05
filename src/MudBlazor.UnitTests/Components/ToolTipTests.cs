@@ -5,6 +5,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using MudBlazor.Extensions;
 using MudBlazor.UnitTests.TestComponents.Tooltip;
 using NUnit.Framework;
@@ -45,22 +46,20 @@ namespace MudBlazor.UnitTests.Components
 
             button.ParentElement.ClassList.Should().Contain("mud-tooltip-root");
 
-            //the button [0] and [1] the popover npde
-            button.ParentElement.Children.Should().HaveCount(2);
-
-            var popoverNode = button.ParentElement.Children[1];
-            popoverNode.Id.Should().StartWith("popover-");
-
-            var popoverContentNode = () => comp.Find($"#popovercontent-{popoverNode.Id.Substring(8)}");
-
-            //no content for the popover node
-            popoverContentNode().Children.Should().BeEmpty();
+            //only the button: the popover is created the first time the tooltip opens
+            button.ParentElement.Children.Should().HaveCount(1);
 
             //not visible by default
             tooltipComp.GetState(x => x.Visible).Should().BeFalse();
 
             //trigger pointerover
             await button.ParentElement.PointerEnterAsync(new PointerEventArgs());
+
+            //the button [0] and [1] the popover node
+            button.ParentElement.Children.Should().HaveCount(2);
+            var popoverNode = button.ParentElement.Children[1];
+            popoverNode.Id.Should().StartWith("popover-");
+            var popoverContentNode = () => comp.Find($"#popovercontent-{popoverNode.Id.Substring(8)}");
 
             popoverContentNode().TextContent.Should().Be("my tooltip content text");
             popoverContentNode().ClassList.Should().Contain("d-flex");
@@ -112,19 +111,17 @@ namespace MudBlazor.UnitTests.Components
 
             button.ParentElement.ClassList.Should().Contain("mud-tooltip-root");
 
-            //the button [0] and [1] the popover node
-            button.ParentElement.Children.Should().HaveCount(2);
-
-            var popoverNode = button.ParentElement.Children[1];
-            popoverNode.Id.Should().StartWith("popover-");
-
-            var popoverContentNode = comp.Find($"#popovercontent-{popoverNode.Id.Substring(8)}");
-
-            //no content for the popover node
-            popoverContentNode.Children.Should().BeEmpty();
+            //only the button: the popover is created the first time the tooltip opens
+            button.ParentElement.Children.Should().HaveCount(1);
 
             //trigger pointerover
             await button.ParentElement.PointerEnterAsync(new PointerEventArgs());
+
+            //the button [0] and [1] the popover node
+            button.ParentElement.Children.Should().HaveCount(2);
+            var popoverNode = button.ParentElement.Children[1];
+            popoverNode.Id.Should().StartWith("popover-");
+            var popoverContentNode = comp.Find($"#popovercontent-{popoverNode.Id.Substring(8)}");
 
             //content should be visible
             popoverContentNode.ClassList.Should().Contain("mud-tooltip");
@@ -562,6 +559,116 @@ namespace MudBlazor.UnitTests.Components
 
             // Should re-render because it should behave as if not encapsulated
             complexComp.RenderCount.Should().Be(initialCount + 1);
+        }
+
+        /// <summary>
+        /// A tooltip creates its popover the first time it opens and keeps it: tooltips that are never shown register no popover with the
+        /// popover provider (which renders every registered popover when one is created or removed).
+        /// </summary>
+        [Test]
+        public async Task Tooltip_CreatesItsPopover_TheFirstTimeItOpens_AndKeepsIt()
+        {
+            var service = Context.Services.GetRequiredService<IPopoverService>();
+            var provider = Context.Render<MudPopoverProvider>();
+            var comp = Context.Render(builder =>
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    builder.OpenComponent<MudTooltip>(0);
+                    builder.SetKey(i);
+                    builder.AddComponentParameter(1, nameof(MudTooltip.Text), $"Tooltip {i}");
+                    builder.AddComponentParameter(2, nameof(MudTooltip.ChildContent), (RenderFragment)(content => content.AddMarkupContent(0, $"<span>Item {i}</span>")));
+                    builder.CloseComponent();
+                }
+            });
+            service.ActivePopovers.Should().BeEmpty();
+            comp.FindAll(".mud-popover-cascading-value").Should().BeEmpty();
+
+            await comp.FindAll(".mud-tooltip-root")[1].PointerEnterAsync(new PointerEventArgs());
+
+            service.ActivePopovers.Should().ContainSingle();
+            var content = provider.Find(".mud-tooltip");
+            content.ClassList.Should().Contain("mud-popover-open").And.Contain("mud-tooltip-deferred");
+            content.TextContent.Should().Be("Tooltip 1");
+
+            await comp.FindAll(".mud-tooltip-root")[1].PointerLeaveAsync(new PointerEventArgs());
+            service.ActivePopovers.Should().ContainSingle("the popover is kept after closing");
+            provider.Find($"#popovercontent-{service.ActivePopovers.Single().Id}").ClassList.Should().NotContain("mud-popover-open");
+
+            await comp.FindAll(".mud-tooltip-root")[1].PointerEnterAsync(new PointerEventArgs());
+            service.ActivePopovers.Should().ContainSingle("opening again creates no second popover");
+            provider.Find(".mud-tooltip").ClassList.Should().Contain("mud-popover-open");
+        }
+
+        /// <summary>
+        /// A tooltip that starts visible has its popover from the first render, as before, without the mark that makes a later created
+        /// popover fade in. Shown later by its parent, it creates the popover with that mark.
+        /// </summary>
+        [Test]
+        public void Tooltip_VisibleFromTheParent_CreatesThePopover_MarkedOnlyWhenCreatedLater()
+        {
+            var provider = Context.Render<MudPopoverProvider>();
+            var visibleFromStart = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "From start").Add(x => x.Visible, true).AddChildContent("<span>A</span>"));
+            var later = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Later").AddChildContent("<span>B</span>"));
+
+            var fromStart = provider.FindAll(".mud-tooltip").Single(x => x.TextContent == "From start");
+            fromStart.ClassList.Should().Contain("mud-popover-open").And.NotContain("mud-tooltip-deferred");
+            provider.FindAll(".mud-tooltip").Should().ContainSingle();
+
+            later.Render(p => p.Add(x => x.Visible, true));
+
+            var shownLater = provider.FindAll(".mud-tooltip").Single(x => x.TextContent == "Later");
+            shownLater.ClassList.Should().Contain("mud-popover-open").And.Contain("mud-tooltip-deferred");
+            visibleFromStart.Instance.GetState(x => x.Visible).Should().BeTrue();
+        }
+
+        /// <summary>Focus and click open the tooltip the first time just like the pointer does.</summary>
+        [Test]
+        public async Task Tooltip_FirstOpenedByFocusOrClick_CreatesItsPopover()
+        {
+            var service = Context.Services.GetRequiredService<IPopoverService>();
+            Context.Render<MudPopoverProvider>();
+            Context.JSInterop.Setup<bool>("mudElementRef.isFocusVisible").SetResult(true);
+            var byFocus = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Focus").AddChildContent("<button>A</button>"));
+            var byClick = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Click").Add(x => x.ShowOnClick, true).Add(x => x.ShowOnHover, false).AddChildContent("<button>B</button>"));
+            service.ActivePopovers.Should().BeEmpty();
+
+            await byFocus.Find(".mud-tooltip-root").FocusInAsync(new FocusEventArgs());
+            byFocus.Instance.GetState(x => x.Visible).Should().BeTrue();
+            service.ActivePopovers.Should().ContainSingle();
+
+            await byClick.Find(".mud-tooltip-root").PointerUpAsync(new PointerEventArgs());
+            byClick.Instance.GetState(x => x.Visible).Should().BeTrue();
+            service.ActivePopovers.Should().HaveCount(2);
+            await byClick.Find(".mud-tooltip-root").PointerUpAsync(new PointerEventArgs());
+            byClick.Instance.GetState(x => x.Visible).Should().BeFalse();
+            await byClick.Find(".mud-tooltip-root").PointerUpAsync(new PointerEventArgs());
+            byClick.Instance.GetState(x => x.Visible).Should().BeTrue();
+            service.ActivePopovers.Should().HaveCount(2);
+        }
+
+        /// <summary>
+        /// A disabled tooltip never creates a popover; a tooltip that loses its text after opening removes it (as before), and one that is
+        /// removed without ever opening leaves nothing behind.
+        /// </summary>
+        [Test]
+        public async Task Tooltip_Disabled_TextRemoved_OrNeverOpened_LeavesNoPopover()
+        {
+            var service = Context.Services.GetRequiredService<IPopoverService>();
+            Context.Render<MudPopoverProvider>();
+            var disabled = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Disabled").Add(x => x.Disabled, true).Add(x => x.Visible, true).AddChildContent("<span>A</span>"));
+            service.ActivePopovers.Should().BeEmpty();
+
+            var tooltip = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Text").AddChildContent("<span>B</span>"));
+            await tooltip.Find(".mud-tooltip-root").PointerEnterAsync(new PointerEventArgs());
+            service.ActivePopovers.Should().ContainSingle();
+            tooltip.Render(p => p.Add(x => x.Text, ""));
+            tooltip.WaitForAssertion(() => service.ActivePopovers.Should().BeEmpty());
+
+            var neverOpened = Context.Render<MudTooltip>(p => p.Add(x => x.Text, "Never").AddChildContent("<span>C</span>"));
+            neverOpened.FindAll(".mud-popover-cascading-value").Should().BeEmpty();
+            disabled.Instance.GetState(x => x.Visible).Should().BeTrue();
+            service.ActivePopovers.Should().BeEmpty();
         }
 
         private class ComplexComponent : ComponentBase

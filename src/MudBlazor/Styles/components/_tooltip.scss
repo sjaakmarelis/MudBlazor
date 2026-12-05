@@ -77,3 +77,11 @@
     border-top-color: inherit;
   }
 }
+
+// A tooltip creates its popover the first time it opens, so the popover element is inserted already open and the opacity transition
+// (with the tooltip's Duration and Delay) would not play. This gives such a popover its closed opacity as the starting style.
+@starting-style {
+  .mud-popover.mud-popover-open.mud-tooltip-deferred {
+    opacity: 0;
+  }
+}
