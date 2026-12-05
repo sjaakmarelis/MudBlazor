@@ -686,6 +686,12 @@ namespace MudBlazor
         }
 
         /// <summary>
+        /// Renders the headers again for a panel whose header values changed after the tabs rendered them. This render does not rebuild
+        /// the panel content, and panels of the same batch share it (a render that is already queued is not queued again).
+        /// </summary>
+        internal Task RenderHeadersAsync() => _isDisposed ? Task.CompletedTask : InvokeAsync(StateHasChanged);
+
+        /// <summary>
         /// Observes the headers that were rendered since the last layout round, in one observer call.
         /// </summary>
         private async Task ObserveNewPanelHeadersAsync()
