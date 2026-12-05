@@ -23,6 +23,37 @@ namespace MudBlazor.UnitTests.Components
             Context.Services.Add(new ServiceDescriptor(typeof(IResizeObserverFactory), new MockResizeObserverFactory()));
         }
 
+        /// <summary>
+        /// A tab header without a tooltip text gets the same element a MudTooltip renders, but no MudTooltip: that component and its child
+        /// container rendered with every render of the tabs. A header with a tooltip text keeps its MudTooltip.
+        /// </summary>
+        [Test]
+        public void TabHeaders_OnlyAHeaderWithATooltipText_GetsAMudTooltip()
+        {
+            var comp = Context.Render(builder =>
+            {
+                builder.OpenComponent<MudTabs>(0);
+                builder.AddComponentParameter(1, nameof(MudTabs.ChildContent), (RenderFragment)(panels =>
+                {
+                    panels.OpenComponent<MudTabPanel>(0);
+                    panels.AddComponentParameter(1, nameof(MudTabPanel.Text), "Without tooltip");
+                    panels.CloseComponent();
+                    panels.OpenComponent<MudTabPanel>(2);
+                    panels.AddComponentParameter(3, nameof(MudTabPanel.Text), "With tooltip");
+                    panels.AddComponentParameter(4, nameof(MudTabPanel.ToolTip), "Explanation");
+                    panels.CloseComponent();
+                }));
+                builder.CloseComponent();
+            });
+
+            comp.WaitForAssertion(() => comp.FindAll("div.mud-tab").Should().HaveCount(2));
+            comp.FindComponents<MudTooltip>().Should().ContainSingle().Which.Instance.Text.Should().Be("Explanation");
+            var roots = comp.FindAll("div.mud-tooltip-root.mud-tooltip-inline");
+            roots.Should().HaveCount(2);
+            roots[0].QuerySelector("div.mud-tab")!.TextContent.Trim().Should().Be("Without tooltip");
+            roots[1].QuerySelector("div.mud-tab")!.TextContent.Trim().Should().Be("With tooltip");
+        }
+
         [Test]
         public async Task AddingAndRemovingTabPanels()
         {

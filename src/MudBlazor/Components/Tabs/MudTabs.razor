@@ -83,7 +83,14 @@
 @code {
     private RenderFragment RenderTabWrapperSection(MudTabPanel panel) =>
         @<text>
-            @if (panel.TabContent is null && panel.TabWrapperContent is null)
+            @if (panel.TabContent is null && panel.TabWrapperContent is null && string.IsNullOrEmpty(panel.ToolTip))
+            {
+                @* No tooltip to show: the same element a MudTooltip renders, without the tooltip and its child container, which rendered with every render of the tabs *@
+                <div class="mud-tooltip-root mud-tooltip-inline" @key="@panel">
+                    @RenderTab(panel)
+                </div>
+            }
+            else if (panel.TabContent is null && panel.TabWrapperContent is null)
             {
                 <MudTooltip Placement="@GetTooltipPlacement()" Text="@panel.ToolTip" @key="@panel">
                     @RenderTab(panel)
