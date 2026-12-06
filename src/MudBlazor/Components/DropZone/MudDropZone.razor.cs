@@ -24,6 +24,7 @@ namespace MudBlazor
         private bool _containerIsInitialized = false;
         private bool _canDrop = false;
         private bool _dragInProgress = false;
+        private bool _renderedDuringTransaction = false;
         private bool _disposedValue = false;
         private readonly string _id = MudBlazor.Identifier.Create();
 
@@ -314,6 +315,10 @@ namespace MudBlazor
 
         private void Container_TransactionEnded(object? sender, MudDragAndDropTransactionFinishedEventArgs<T> e)
         {
+            // A zone the drag never touched still shows its markup from before the transaction.
+            var touched = _renderedDuringTransaction || _dragCounter != 0
+                || e.OriginatedDropzoneIdentifier == Identifier || e.DestinationDropzoneIdentifier == Identifier;
+            _renderedDuringTransaction = false;
             _dragCounter = 0;
 
             if (GetApplyDropClassesOnDragStarted())
@@ -342,18 +347,38 @@ namespace MudBlazor
                 }
             }
 
-            StateHasChanged();
+            if (touched)
+            {
+                StateHasChanged();
+            }
         }
 
         private void Container_TransactionStarted(object? sender, MudDragAndDropItemTransaction<T> e)
         {
+            _renderedDuringTransaction = false;
+
             if (GetApplyDropClassesOnDragStarted())
             {
                 var dropResult = ItemCanBeDropped();
                 _canDrop = dropResult.Item2;
+                StateHasChanged();
+            }
+            else if (e.SourceZoneIdentifier == Identifier)
+            {
+                // Other zones look the same until the drag enters them, which renders them through their own events.
+                StateHasChanged();
+            }
+        }
+
+        /// <inheritdoc />
+        protected override bool ShouldRender()
+        {
+            if (Container is not null && Container.TransactionInProgress())
+            {
+                _renderedDuringTransaction = true;
             }
 
-            StateHasChanged();
+            return base.ShouldRender();
         }
 
         private void Container_RefreshRequested(object? sender, EventArgs e)

@@ -235,6 +235,69 @@ namespace MudBlazor.UnitTests.Components
         }
 
         [Test]
+        public async Task DropZone_DragStartAndCancel_OnlyRenderTheZonesThatChange()
+        {
+            var comp = Context.Render<DropZoneCanDropTest>();
+            var zones = comp.FindComponents<MudDropZone<DropZoneCanDropTest.SimpleDropItem>>();
+            var before = zones.Select(x => x.RenderCount).ToArray();
+
+            await comp.Find(".first-drop-zone").Children[1].DragStartAsync(new DragEventArgs());
+
+            zones[0].RenderCount.Should().BeGreaterThan(before[0]);
+            zones[1].RenderCount.Should().Be(before[1]);
+            zones[2].RenderCount.Should().Be(before[2]);
+
+            await comp.Find(".first-drop-zone").Children[1].DragEndAsync(new DragEventArgs());
+
+            zones[1].RenderCount.Should().Be(before[1]);
+            zones[2].RenderCount.Should().Be(before[2]);
+        }
+
+        [Test]
+        public async Task DropZone_ApplyDropClassesOnDragStarted_RendersEveryZoneOnDragStart()
+        {
+            var comp = Context.Render<DropZoneCanDropTest>(p => p.Add(x => x.ApplyDropClassesOnDragStarted, true));
+            var zones = comp.FindComponents<MudDropZone<DropZoneCanDropTest.SimpleDropItem>>();
+            var before = zones.Select(x => x.RenderCount).ToArray();
+
+            await comp.Find(".first-drop-zone").Children[1].DragStartAsync(new DragEventArgs());
+
+            zones[1].RenderCount.Should().BeGreaterThan(before[1]);
+            zones[2].RenderCount.Should().BeGreaterThan(before[2]);
+            comp.Find(".third-drop-zone").ClassList.Should().Contain("no-drop-class-from-container");
+        }
+
+        [Test]
+        public async Task DropZone_AZoneTheDragEntered_DropsItsClassWhenTheDragEnds()
+        {
+            var comp = Context.Render<DropZoneCanDropTest>();
+
+            await comp.Find(".first-drop-zone").Children[1].DragStartAsync(new DragEventArgs());
+            await comp.Find(".third-drop-zone").DragEnterAsync(new DragEventArgs());
+            comp.Find(".third-drop-zone").ClassList.Should().Contain("no-drop-class-from-container");
+
+            await comp.Find(".first-drop-zone").Children[1].DragEndAsync(new DragEventArgs());
+
+            comp.Find(".third-drop-zone").ClassList.Should().NotContain("no-drop-class-from-container");
+        }
+
+        [Test]
+        public async Task DropZone_AZoneRenderedDuringTheDrag_RendersAgainWhenTheDragEnds()
+        {
+            var comp = Context.Render<DropZoneCanDropTest>();
+            var zones = comp.FindComponents<MudDropZone<DropZoneCanDropTest.SimpleDropItem>>();
+
+            await comp.Find(".first-drop-zone").Children[1].DragStartAsync(new DragEventArgs());
+            // A parent render during the drag shows the placeholder of the running transaction in every zone.
+            comp.Render();
+            var during = zones[2].RenderCount;
+
+            await comp.Find(".first-drop-zone").Children[1].DragEndAsync(new DragEventArgs());
+
+            zones[2].RenderCount.Should().BeGreaterThan(during);
+        }
+
+        [Test]
         public async Task DropZone_DragAndDropDraggingClass_DragCanceled()
         {
             var comp = Context.Render<DropZoneBasicTest>();
